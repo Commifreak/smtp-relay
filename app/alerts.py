@@ -1,8 +1,9 @@
-"""Alert mails for problems that need attention.
+"""Alerts for problems that need attention, by mail and optionally Telegram.
 
-Alerts are sent as messages through the delivery queue (with retries, history and transcripts) to the
-configured alert address. Each kind can be switched off; repeated events are throttled so a problem
-produces one mail, and conditions with a state (relay down, queue backlog) also report the recovery.
+Alert mails are sent as messages through the delivery queue (with retries, history and transcripts) to
+the configured alert address; with a Telegram bot configured, the same alerts also go to a Telegram chat,
+independent of SMTP. Each kind can be switched off; repeated events are throttled so a problem produces
+one alert, and conditions with a state (relay down, queue backlog) also report the recovery.
 """
 import json
 import logging
@@ -11,6 +12,7 @@ from datetime import datetime
 from email.message import EmailMessage
 from email.utils import formatdate, make_msgid
 
+from . import telegram
 from .config import Settings
 from .db import Database
 from .rewrite import split_message
@@ -30,6 +32,7 @@ class Alerts:
         self.db = db
         self.settings = settings
         self.queue = queue
+        self.telegram_sender = telegram.send_in_background  # replaced in tests
 
     # state
 
@@ -74,20 +77,28 @@ class Alerts:
 
     def send(self, kind: str, subject: str, lines: list[str], avoid_relay: int | None = None,
              link: str | None = None, attachment: bytes | None = None) -> int | None:
-        """Queue an alert mail. Returns the message id, or None if alerts of this kind are off."""
+        """Send an alert on all configured channels. Returns the id of the alert mail, if one was queued."""
         s = self.settings.snapshot()
-        to = s["alert_address"]
-        if not to or (kind != "test" and not s.get(f"alert_{kind}", False)):
+        if kind != "test" and not s.get(f"alert_{kind}", False):
             return None
-        relay = self._relay_for_alert(avoid_relay)
-        if relay is None:
-            log.warning("Alert not sent, no relay configured: %s", subject)
-            return None
-        sender = self.sender_address(relay, s)
         body = list(lines)
         if s["public_url"]:
             body += ["", f"Details: {s['public_url']}{link or '/'}"]
-        body += ["", "--", "Sent by smtp-relay. Alerts can be configured under Settings → Alerts."]
+        if kind != "test" and s["telegram_bot_token"] and s["telegram_chat_id"]:
+            self.telegram_sender(s["telegram_bot_token"], s["telegram_chat_id"],
+                                 "\n".join([f"[smtp-relay] {subject}", "", *body]))
+        if not s["alert_address"]:
+            return None
+        return self._queue_mail(s, subject, body, avoid_relay, attachment)
+
+    def _queue_mail(self, s: dict, subject: str, body: list[str], avoid_relay: int | None,
+                    attachment: bytes | None) -> int | None:
+        relay = self._relay_for_alert(avoid_relay)
+        if relay is None:
+            log.warning("Alert mail not sent, no relay configured: %s", subject)
+            return None
+        sender = self.sender_address(relay, s)
+        to = s["alert_address"]
         m = EmailMessage()
         m["From"] = f"smtp-relay <{sender}>"
         m["To"] = to
@@ -95,7 +106,7 @@ class Alerts:
         m["Date"] = formatdate(localtime=True)
         m["Message-ID"] = make_msgid(domain=sender.rsplit("@", 1)[-1])
         m["Auto-Submitted"] = "auto-generated"
-        m.set_content("\n".join(body))
+        m.set_content("\n".join([*body, "", "--", "Sent by smtp-relay. Alerts can be configured under Settings → Alerts."]))
         if attachment:
             m.add_attachment(attachment, maintype="text", subtype="rfc822-headers", filename="original-headers.txt")
         raw = m.as_bytes(policy=m.policy.clone(linesep="\r\n"))

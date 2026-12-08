@@ -30,6 +30,8 @@ DEFAULTS: dict = {
     "alert_client_rejected": False,
     "alert_login_failed": True,
     "public_url": "",                  # web UI address for links in alert mails
+    "telegram_bot_token": "",          # alerts also go to Telegram when token and chat id are set
+    "telegram_chat_id": "",
     "proxy_auth_enabled": False,
     "proxy_auth_header": "Remote-User",
     "proxy_auth_trusted_networks": [],
@@ -53,6 +55,8 @@ NAME_MODES = ("keep", "address", "fixed", "none")
 ADDRESS_RE = re.compile(r"^[^@\s<>]+@[^@\s<>]+$")
 PATTERN_RE = re.compile(r"^(\*|(\*?@|[^@\s<>]+@)[^@\s<>]+)$")
 HEADER_RE = re.compile(r"^[A-Za-z0-9-]+$")
+TELEGRAM_TOKEN_RE = re.compile(r"^\d+:[A-Za-z0-9_-]{30,}$")
+TELEGRAM_CHAT_RE = re.compile(r"^(-?\d+|@[A-Za-z0-9_]{5,})$")
 
 
 def split_list(value) -> list[str]:
@@ -100,6 +104,10 @@ def validate(values: dict) -> tuple[dict, list[str]]:
         errors.append("Invalid alert address")
     if clean.get("alert_from_address") and not ADDRESS_RE.match(clean["alert_from_address"]):
         errors.append("Invalid alert sender address")
+    if clean.get("telegram_bot_token") and not TELEGRAM_TOKEN_RE.match(clean["telegram_bot_token"]):
+        errors.append("Invalid Telegram bot token – it looks like 123456789:ABC…, as shown by @BotFather")
+    if clean.get("telegram_chat_id") and not TELEGRAM_CHAT_RE.match(clean["telegram_chat_id"]):
+        errors.append("Invalid Telegram chat id – a number like 123456789 or -1001234567890, or @channelname")
     if "alert_queue_backlog_minutes" in clean and clean["alert_queue_backlog_minutes"] < 1:
         errors.append("The queue alert needs at least 1 minute")
     public_url = clean.get("public_url")

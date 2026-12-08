@@ -14,7 +14,7 @@ from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse,
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from . import __repo_url__, __version__
+from . import __repo_url__, __version__, telegram
 from .auth import (MIN_PASSWORD_LENGTH, SESSION_COOKIE, SESSION_LIFETIME, Sessions, check_login, proxy_user,
                    set_credentials, verify_password)
 from .config import DEFAULTS, LIST_KEYS, Settings, normalize_ip
@@ -449,10 +449,48 @@ def create_app(db: Database, settings: Settings, queue: DeliveryQueue) -> FastAP
         return render(request, "session.html", s=s, msgs=msgs)
 
     @app.get("/settings", response_class=HTMLResponse, dependencies=[Depends(auth)])
-    def settings_page(request: Request, saved: int = 0, account: int = 0, alert_error: int = 0):
-        return render(request, "settings.html", s=settings.snapshot(), errors=[], saved=saved,
-                      account_saved=account, account_errors=[], min_password=MIN_PASSWORD_LENGTH,
-                      relays=relays.all(), alert_error=alert_error)
+    def settings_page(request: Request, saved: int = 0, account: int = 0, alert_error: int = 0,
+                      telegram: str = "", telegram_error: str = ""):
+        return render_settings(request, saved=saved, account_saved=account, alert_error=alert_error,
+                               telegram_ok=telegram == "ok", telegram_error=telegram_error)
+
+    def render_settings(request: Request, **ctx):
+        defaults = {"s": settings.snapshot(), "errors": [], "saved": 0, "account_saved": 0, "account_errors": [],
+                    "alert_error": 0, "telegram_ok": False, "telegram_error": "", "telegram_chats": None}
+        return render(request, "settings.html", **{**defaults, **ctx}, min_password=MIN_PASSWORD_LENGTH,
+                      relays=relays.all())
+
+    @app.post("/settings/telegram-test", dependencies=[Depends(auth)])
+    def settings_telegram_test():
+        s = settings.snapshot()
+        if not (s["telegram_bot_token"] and s["telegram_chat_id"]):
+            raise Redirect("/settings?" + urlencode({"telegram_error": "Save a bot token and a chat id first"})
+                           + "#telegram")
+        try:
+            telegram.send_message(s["telegram_bot_token"], s["telegram_chat_id"],
+                                  "[smtp-relay] Test alert\n\nThis is a test. Alerts reach you this way.")
+        except telegram.TelegramError as exc:
+            raise Redirect("/settings?" + urlencode({"telegram_error": str(exc)}) + "#telegram")
+        raise Redirect("/settings?telegram=ok#telegram")
+
+    @app.post("/settings/telegram-chats", response_class=HTMLResponse, dependencies=[Depends(auth)])
+    def settings_telegram_chats(request: Request):
+        token = settings.get("telegram_bot_token")
+        if not token:
+            return render_settings(request, telegram_error="Save the bot token first")
+        try:
+            chats = telegram.find_chats(token)
+        except telegram.TelegramError as exc:
+            return render_settings(request, telegram_error=str(exc))
+        return render_settings(request, telegram_chats=chats)
+
+    @app.post("/settings/telegram-chat", dependencies=[Depends(auth)])
+    async def settings_telegram_chat(request: Request):
+        form = await request.form()
+        errors = settings.update({"telegram_chat_id": str(form.get("chat_id", ""))})
+        if errors:
+            raise Redirect("/settings?" + urlencode({"telegram_error": errors[0]}) + "#telegram")
+        raise Redirect("/settings?saved=1#telegram")
 
     @app.post("/settings/test-alert", dependencies=[Depends(auth)])
     async def settings_test_alert():
@@ -473,17 +511,16 @@ def create_app(db: Database, settings: Settings, queue: DeliveryQueue) -> FastAP
                 values[key] = key in form
             elif key in form:
                 values[key] = form[key]
-        if not values.get("relay_password"):
-            values.pop("relay_password", None)  # empty field keeps the stored password
-        if form.get("clear_password"):
-            values["relay_password"] = ""
+        if not values.get("telegram_bot_token"):
+            values.pop("telegram_bot_token", None)  # empty field keeps the stored token
+        if form.get("clear_telegram_token"):
+            values["telegram_bot_token"] = ""
         errors = settings.update(values)
         if errors:
             current = {**settings.snapshot(), **{k: v for k, v in values.items() if k not in LIST_KEYS}}
             for key in LIST_KEYS:
                 current[key] = str(values.get(key, "")).splitlines()
-            return render(request, "settings.html", s=current, errors=errors, saved=0, account_errors=[],
-                          min_password=MIN_PASSWORD_LENGTH, relays=relays.all(), alert_error=0)
+            return render_settings(request, s=current, errors=errors)
         return RedirectResponse("/settings?saved=1", status_code=303)
 
     @app.post("/settings/account", response_class=HTMLResponse, dependencies=[Depends(auth)])
@@ -499,9 +536,7 @@ def create_app(db: Database, settings: Settings, queue: DeliveryQueue) -> FastAP
         else:
             errors = set_credentials(settings, username, password)
         if errors:
-            return render(request, "settings.html", s=settings.snapshot(), errors=[], saved=0,
-                          account_errors=errors, min_password=MIN_PASSWORD_LENGTH, relays=relays.all(),
-                          alert_error=0)
+            return render_settings(request, account_errors=errors)
         web_sessions.delete_others(request.cookies.get(SESSION_COOKIE))
         return RedirectResponse("/settings?account=1#account", status_code=303)
 

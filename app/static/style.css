@@ -147,3 +147,7 @@ details > .details-body { margin: 0; padding: 0 12px 12px; }
 .test-transcript .transcript { max-height: 360px; }
 .btn.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
 .settings label.alert-backlog input[type=number] { display: inline-block; width: 5em; margin: 0 4px; padding: 2px 6px; }
+fieldset h3 { font-size: 14px; margin: 18px 0 4px; }
+.alert-tests { align-items: center; margin-top: 8px; }
+.alert-tests form { margin: 0; }
+button:disabled { opacity: .5; cursor: not-allowed; }
