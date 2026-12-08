@@ -340,8 +340,9 @@ Layout:
 - `app/db.py`: SQLite (settings, sessions, transcript lines, messages)
 - `app/migrations.py`: numbered database migrations, reported on container start
 
-The GitHub Action runs the tests on every push and pull request. Pushes to `main` publish the `latest`
-image; pushing a version tag publishes the release tags:
+The GitHub Action builds the Docker image on every push and pull request, runs the tests inside it (so they
+always use the image's Python version) and starts the container once. Pushes to `main` then publish the
+`latest` image; pushing a version tag publishes the release tags:
 
 ```bash
 git tag v1.3.0 && git push origin v1.3.0   # -> images 1.3.0, 1.3 and 1
