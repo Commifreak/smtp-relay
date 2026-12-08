@@ -31,7 +31,7 @@
 <fieldset id="alerts">
   <legend>Alerts</legend>
   {% if alert_error %}<div class="alert err">No test alert sent: enter an alert address and save first, and make sure a relay is configured.</div>{% endif %}
-  <p class="hint">smtp-relay sends an alert mail when something needs your attention. Alerts go through the queue like any other mail and appear in the mail history.</p>
+  <p class="hint">smtp-relay sends an alert when something needs your attention: as a mail, which goes through the queue like any other mail and appears in the mail history, and optionally as a Telegram message.</p>
   <div class="row">
     <label>Send alerts to <small>empty = no alerts</small><input name="alert_address" value="{{ s.alert_address }}" placeholder="admin@example.com"></label>
     <label>Send alerts from <small>optional; must be accepted by the relay</small><input name="alert_from_address" value="{{ s.alert_from_address }}" placeholder="smtp-relay@example.com"></label>
@@ -52,6 +52,19 @@
   <label class="check"><input type="checkbox" name="alert_sender_rejected" {{ 'checked' if s.alert_sender_rejected }}> An unknown sender was rejected – at most once per sender and day</label>
   <label class="check"><input type="checkbox" name="alert_client_rejected" {{ 'checked' if s.alert_client_rejected }}> A connection from a not allowed IP address was refused – at most once per address and day</label>
   <label class="check"><input type="checkbox" name="alert_login_failed" {{ 'checked' if s.alert_login_failed }}> A web UI login failed – at most once per address and hour</label>
+
+  <h3 id="telegram">Telegram</h3>
+  <p class="hint">With a Telegram bot, the same alerts also arrive as Telegram messages – directly, not through SMTP, so they also reach you when no relay works.
+    Create a bot with <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a> (<code>/newbot</code>) and enter its token.
+    Then send your bot a message (e.g. <code>/start</code>) – bots may only write to people who wrote to them first – or add it to a group.
+    Save, and use “Find chat” below the Save button to pick the chat.</p>
+  <div class="row">
+    <label>Bot token <small>{{ 'stored – leave empty to keep it' if s.telegram_bot_token else 'from @BotFather, e.g. 123456789:ABC…' }}</small>
+      <input type="password" name="telegram_bot_token" value="" autocomplete="off"></label>
+    <label>Chat id <small>your user id, a group id (negative) or @channelname</small>
+      <input name="telegram_chat_id" value="{{ s.telegram_chat_id }}" placeholder="123456789"></label>
+  </div>
+  {% if s.telegram_bot_token %}<label class="check"><input type="checkbox" name="clear_telegram_token"> Delete stored bot token (stops Telegram alerts)</label>{% endif %}
 </fieldset>
 
 <fieldset>
@@ -85,9 +98,33 @@
 </fieldset>
 </form>
 
-<form method="post" action="/settings/test-alert" class="settings">
-  <button>Send test alert</button> <span class="muted">to the saved alert address</span>
-</form>
+<div class="actions alert-tests">
+  <form method="post" action="/settings/test-alert"><button>Send test alert mail</button></form>
+  <form method="post" action="/settings/telegram-test"><button {{ 'disabled' if not (s.telegram_bot_token and s.telegram_chat_id) }}>Send Telegram test</button></form>
+  <form method="post" action="/settings/telegram-chats"><button {{ 'disabled' if not s.telegram_bot_token }}>Find chat</button></form>
+  <span class="muted">uses the saved settings</span>
+</div>
+{% if telegram_ok %}<div class="alert ok">Telegram test message sent.</div>{% endif %}
+{% if telegram_error %}<div class="alert err">Telegram: {{ telegram_error }}</div>{% endif %}
+{% if telegram_chats is not none %}
+<fieldset>
+  <legend>Chats of your bot</legend>
+  {% if telegram_chats %}
+  <p class="hint">Chats that recently wrote to the bot or added it. Choose the one that should receive alerts.</p>
+  <table class="list">
+    <thead><tr><th>Name</th><th>Type</th><th>Chat id</th><th></th></tr></thead>
+    <tbody>
+    {% for c in telegram_chats %}
+      <tr><td>{{ c.name }}</td><td>{{ c.type }}</td><td><code>{{ c.id }}</code></td>
+        <td><form method="post" action="/settings/telegram-chat" class="inline"><input type="hidden" name="chat_id" value="{{ c.id }}"><button {{ 'disabled' if c.id == s.telegram_chat_id }}>{{ 'In use' if c.id == s.telegram_chat_id else 'Use this chat' }}</button></form></td></tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="hint">No chats found. Send your bot a message (e.g. <code>/start</code>) or add it to a group, then try again. Telegram only keeps these updates for 24 hours.</p>
+  {% endif %}
+</fieldset>
+{% endif %}
 
 <fieldset class="danger">
   <legend>Maintenance</legend>

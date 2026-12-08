@@ -498,3 +498,74 @@ def test_alert_sender_fallbacks():
     assert Alerts.sender_address(relay, settings) == "relay@example.de"
     settings["alert_from_address"] = "alerts@example.de"
     assert Alerts.sender_address(relay, settings) == "alerts@example.de"
+
+
+TELEGRAM_TOKEN = "123456789:AAH" + "x" * 32
+
+
+def telegram_outbox(env):
+    sent = []
+    env.queue.alerts.telegram_sender = lambda token, chat, text: sent.append((token, chat, text))
+    return sent
+
+
+def test_alerts_also_go_to_telegram(env):
+    sent = telegram_outbox(env)
+    env.settings.update({"alert_address": "admin@example.de", "telegram_bot_token": TELEGRAM_TOKEN,
+                         "telegram_chat_id": "42", "public_url": "https://relay.example.de"})
+    env.relay_down()
+    env.send()
+    assert len(sent) == 1
+    token, chat, text = sent[0]
+    assert token == TELEGRAM_TOKEN and chat == "42"
+    assert text.startswith("[smtp-relay] Relay “upstream” is not working")
+    assert "Details: https://relay.example.de/messages/1" in text
+    assert alert_subjects(env) == ["[smtp-relay] Relay “upstream” is not working"]  # mail as well
+
+
+def test_telegram_without_alert_mail(env):
+    sent = telegram_outbox(env)
+    env.settings.update({"telegram_bot_token": TELEGRAM_TOKEN, "telegram_chat_id": "-1001234567890"})
+    with pytest.raises(smtplib.SMTPSenderRefused):
+        env.send(mail_from="evil@example.com")
+    assert [t.splitlines()[0] for _, _, t in sent] == ["[smtp-relay] Rejected unknown sender evil@example.com"]
+    assert alert_subjects(env) == []
+    env.queue.alerts.test()  # the mail test alert does not go to Telegram
+    assert len(sent) == 1
+
+
+def test_telegram_settings(env, monkeypatch):
+    from app import telegram
+    client = web_client(env)
+    base = {"allowed_networks": "127.0.0.0/8", "smtp_hostname": "x", "max_message_size_mb": "10",
+            "relay_timeout": "5", "retention_days": "7", "retry_intervals": "1", "queue_max_age_hours": "24",
+            "alert_queue_backlog_minutes": "30", "alert_relay_id": "0"}
+    r = client.post("/settings", data={**base, "telegram_bot_token": "wrong", "telegram_chat_id": "abc"})
+    assert "Invalid Telegram bot token" in r.text and "Invalid Telegram chat id" in r.text
+    r = client.post("/settings", data={**base, "telegram_bot_token": TELEGRAM_TOKEN, "telegram_chat_id": "42"},
+                    follow_redirects=False)
+    assert r.status_code == 303 and env.settings.get("telegram_bot_token") == TELEGRAM_TOKEN
+    page = client.get("/settings").text
+    assert TELEGRAM_TOKEN not in page and "stored – leave empty to keep it" in page
+    client.post("/settings", data={**base, "telegram_chat_id": "42"})  # empty token field keeps the token
+    assert env.settings.get("telegram_bot_token") == TELEGRAM_TOKEN
+
+    sent = []
+    monkeypatch.setattr(telegram, "send_message", lambda token, chat, text: sent.append(chat))
+    r = client.post("/settings/telegram-test", follow_redirects=False)
+    assert r.headers["location"] == "/settings?telegram=ok#telegram" and sent == ["42"]
+
+    def fail(token, chat, text):
+        raise telegram.TelegramError("Forbidden: bot can't initiate conversation with a user")
+    monkeypatch.setattr(telegram, "send_message", fail)
+    r = client.post("/settings/telegram-test")
+    assert "Telegram: Forbidden: bot can&#39;t initiate conversation" in r.text
+
+    monkeypatch.setattr(telegram, "find_chats", lambda token: [{"id": "-100123", "type": "group", "name": "Homelab"}])
+    r = client.post("/settings/telegram-chats")
+    assert "Homelab" in r.text and "Use this chat" in r.text
+    client.post("/settings/telegram-chat", data={"chat_id": "-100123"})
+    assert env.settings.get("telegram_chat_id") == "-100123"
+
+    client.post("/settings", data={**base, "clear_telegram_token": "on", "telegram_chat_id": "-100123"})
+    assert env.settings.get("telegram_bot_token") == ""

@@ -35,7 +35,7 @@ both SMTP conversations is recorded.
   - The display name can be kept, or replaced by the original address or a fixed name.
   - Reply-To can be set to the original sender.
   - The original From header is preserved as `X-Original-From`.
-- **Alerts by mail** when a message cannot be delivered, a relay fails, the queue backs up, an unknown sender
+- **Alerts by mail and Telegram** when a message cannot be delivered, a relay fails, the queue backs up, an unknown sender
   or client is rejected, or a web UI login fails – each switchable, throttled, with recovery mails
 - **Setup wizard** on first start: account, first relay server (with connection test), its senders, options.
   No configuration files or environment variables needed.
@@ -258,6 +258,23 @@ Alerts are sent as `smtp-relay <address>`, using the first of these addresses th
 The same address is used as envelope sender. The relay's sender rewriting is not applied to alerts, so a
 configured sender address must be one the relay accepts.
 
+### Telegram
+
+The same alerts can also be sent to Telegram – directly through the Telegram Bot API, not through SMTP, so
+they reach you even when no relay works:
+
+1. Create a bot: send `/newbot` to [@BotFather](https://t.me/BotFather) and copy the token it shows
+   (`123456789:ABC…`).
+2. Send your new bot a message, e.g. `/start`. Bots may only write to people who wrote to them first.
+   For a group, add the bot to the group instead (a channel also works with `@channelname`, with the bot as
+   administrator).
+3. Under **Settings → Alerts → Telegram**, enter the token and save. **Find chat** lists the chats that wrote
+   to the bot; choose yours with **Use this chat**, then check it with **Send Telegram test**.
+
+Telegram receives every alert kind that is switched on; the alert address for mails may stay empty if
+Telegram is enough. Messages are sent in the background with two retries; failures are written to the
+container log. smtp-relay needs outbound HTTPS access to `api.telegram.org` for this.
+
 ## Single sign-on with Authelia
 
 If the web UI is published through a reverse proxy with forward authentication, smtp-relay can log users in
@@ -330,7 +347,7 @@ Layout:
 
 - `app/smtp_server.py`: SMTP listener (aiosmtpd), policy checks and recording of the inbound conversation
 - `app/delivery.py`: queue, delivery attempts and retries
-- `app/alerts.py`: alert mails and their throttling
+- `app/alerts.py`: alerts and their throttling; `app/telegram.py`: Telegram Bot API client
 - `app/relay.py`: SMTP connection to the relay (smtplib) with recording of the outbound conversation
 - `app/relays.py`: relay servers and sender-based routing
 - `app/rewrite.py`: header rewriting on the raw message, so the body stays untouched
