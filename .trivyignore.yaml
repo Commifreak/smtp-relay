@@ -1,0 +1,9 @@
+# Accepted Trivy findings for the image scan in CI. Every entry needs a reason and should be as narrow
+# as possible (purls), so the same vulnerability in a real installation still fails the build.
+vulnerabilities:
+  # pip vendors only pkg_resources from setuptools 70.3.0 (listed in pip/_vendor/bom.cdx.json);
+  # setuptools itself is not installed. The vulnerability is in setuptools.package_index.
+  - id: CVE-2025-47273
+    purls:
+      - pkg:pypi/setuptools@70.3.0
+    statement: Only pip's vendored pkg_resources; the vulnerable PackageIndex is not in the image.
