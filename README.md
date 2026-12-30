@@ -133,8 +133,8 @@ docker compose pull && docker compose up -d
 | Tag         | Contents                                                                 |
 |-------------|--------------------------------------------------------------------------|
 | `1`         | Latest 1.x release – **default in `docker-compose.yml`**, never jumps to 2.x |
-| `1.3`       | Latest 1.3.x release (bug fixes only)                                    |
-| `1.3.1`     | Exactly this release                                                     |
+| `1.6`       | Latest 1.6.x release (bug fixes only)                                    |
+| `1.6.0`     | Exactly this release                                                     |
 | `latest`    | Latest build of the `main` branch (may contain unreleased changes)       |
 
 Pinning the major version means a future 2.0 with breaking changes will not be installed automatically;
@@ -362,7 +362,7 @@ always use the image's Python version) and starts the container once. Pushes to 
 `latest` image; pushing a version tag publishes the release tags:
 
 ```bash
-git tag v1.3.0 && git push origin v1.3.0   # -> images 1.3.0, 1.3 and 1
+git tag v1.7.0 && git push origin v1.7.0   # -> images 1.7.0, 1.7 and 1
 ```
 
 Keep `__version__` in `app/__init__.py` in sync with the tag. Database changes for existing installations
