@@ -365,7 +365,7 @@ always use the image's Python version) and starts the container once. Pushes to 
 git tag v1.7.0 && git push origin v1.7.0   # -> images 1.7.0, 1.7 and 1
 ```
 
-Keep `__version__` in `app/__init__.py` in sync with the tag. Database changes for existing installations
+The version shown in the web UI comes from the tag; there is no version number in the code. Database changes for existing installations
 are numbered migrations in `app/migrations.py`; see `CLAUDE.md` for the conventions.
 
 ## License
