@@ -88,8 +88,10 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
   `main` directly. Merge with a merge commit, not squash or rebase: stacked pull requests rely on it.
 - Commit as `Claude <noreply@anthropic.com>`; a stop hook flags other committer addresses.
 - Pull request descriptions follow the existing ones: Summary, Testing, After merging (the tag to set).
-- Dependabot pull requests are tested in the image by CI. When several of them touch neighbouring lines,
-  merge them one by one and comment `@dependabot rebase` on the ones that get a conflict.
+- Dependabot opens one grouped pull request per ecosystem (pip, GitHub Actions, Docker) and week; security
+  updates still come as single pull requests. They are tested in the image by CI. If a grouped pull request
+  fails because of one dependency, fix it on a branch or add an `ignore` entry rather than merging the rest
+  by hand. When two of them conflict, merge one and comment `@dependabot rebase` on the other.
 
 ## Claude Code cloud sessions
 
