@@ -1,14 +1,26 @@
 version: 2
+# One grouped pull request per ecosystem and week instead of one per dependency.
+# The groups cover version updates of every kind (patch, minor and major); security
+# updates are not grouped and still arrive as individual pull requests right away.
 updates:
   - package-ecosystem: pip
     directory: /
     schedule:
       interval: weekly
+    groups:
+      pip:
+        patterns: ["*"]
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]

@@ -17,6 +17,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 
+# Set by CI from the release tag (v1.2.3 -> 1.2.3) or the commit on main.
+ARG APP_VERSION=dev
+ENV SMTP_RELAY_VERSION=${APP_VERSION}
+
 RUN useradd --system --uid 1000 --home /data relay \
     && mkdir -p /data && chown relay /data
 USER relay

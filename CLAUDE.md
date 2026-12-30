@@ -47,7 +47,7 @@ pull requests.
 Every change that existing installations need applied to their database (new or changed columns, tables,
 indexes, moved or converted data, renamed settings) is a **numbered migration** in `app/migrations.py`:
 
-- Append a `Migration(<next id>, "<short description> (<version>)", <function>)` to `MIGRATIONS`. Never
+- Append a `Migration(<next id>, "<short description> (<next release version>)", <function>)` to `MIGRATIONS`. Never
   change, reorder or remove released migrations.
 - The function must be **idempotent** (a database may already contain the change, e.g. from an older
   ad-hoc upgrade) and return a short result text such as `"added 2 column(s)"` or `"already up to date"`.
@@ -61,8 +61,11 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
 
 ## Releases
 
-- Bump `__version__` in `app/__init__.py` with every user-visible change (semver; breaking changes to
-  configuration or behaviour need a new major version).
+- The version comes from the release tag only; there is no version number to maintain in the code. CI
+  passes the tag (`v1.2.3` -> `1.2.3`) as the `APP_VERSION` build arg into the image, where
+  `app/__init__.py` reads it from `SMTP_RELAY_VERSION`; images from `main` show `main-<commit>`, local runs
+  `dev`. Versions follow semver; breaking changes to configuration or behaviour need a new major version.
+  Name the tag to set in the pull request's "After merging" section.
 - Release images are built by tagging the merge commit on `main` with `v<version>`; tags cannot be pushed
   from Claude Code sessions, the maintainer sets them.
 - `docker-compose.yml` pins the major version tag (`:1`), so existing deployments never jump to a new major
@@ -85,8 +88,10 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
   `main` directly. Merge with a merge commit, not squash or rebase: stacked pull requests rely on it.
 - Commit as `Claude <noreply@anthropic.com>`; a stop hook flags other committer addresses.
 - Pull request descriptions follow the existing ones: Summary, Testing, After merging (the tag to set).
-- Dependabot pull requests are tested in the image by CI. When several of them touch neighbouring lines,
-  merge them one by one and comment `@dependabot rebase` on the ones that get a conflict.
+- Dependabot opens one grouped pull request per ecosystem (pip, GitHub Actions, Docker) and week; security
+  updates still come as single pull requests. They are tested in the image by CI. If a grouped pull request
+  fails because of one dependency, fix it on a branch or add an `ignore` entry rather than merging the rest
+  by hand. When two of them conflict, merge one and comment `@dependabot rebase` on the other.
 
 ## Claude Code cloud sessions
 
@@ -101,8 +106,7 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
 
 ## Open items (as of 2026-12-30)
 
-- `main` has dependency updates since `v1.6.0` while `__version__` is still `1.6.0`: bump it (e.g. to
-  `1.6.1`) before the next release tag.
+- `main` has dependency updates since `v1.6.0`; they ship with the next release tag (e.g. `v1.6.1`).
 - Offered, not decided: `pip-audit` and an image vulnerability scan in CI.
 - Maintainer settings: private vulnerability reporting is off although `SECURITY.md` refers to it;
   “Automatically delete head branches” is off and about 20 merged branches remain.
