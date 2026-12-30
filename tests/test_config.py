@@ -29,3 +29,18 @@ def test_validate():
     assert len(errors) == 2
     _, errors = validate({"proxy_auth_enabled": True, "proxy_auth_trusted_networks": ""})
     assert errors
+
+
+def test_version_comes_from_image_build(monkeypatch):
+    import importlib
+
+    import app
+
+    try:
+        monkeypatch.setenv("SMTP_RELAY_VERSION", "1.2.3")
+        assert importlib.reload(app).__version__ == "1.2.3"
+        monkeypatch.delenv("SMTP_RELAY_VERSION")
+        assert importlib.reload(app).__version__ == "dev"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(app)

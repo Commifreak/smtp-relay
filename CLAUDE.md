@@ -47,7 +47,7 @@ pull requests.
 Every change that existing installations need applied to their database (new or changed columns, tables,
 indexes, moved or converted data, renamed settings) is a **numbered migration** in `app/migrations.py`:
 
-- Append a `Migration(<next id>, "<short description> (<version>)", <function>)` to `MIGRATIONS`. Never
+- Append a `Migration(<next id>, "<short description> (<next release version>)", <function>)` to `MIGRATIONS`. Never
   change, reorder or remove released migrations.
 - The function must be **idempotent** (a database may already contain the change, e.g. from an older
   ad-hoc upgrade) and return a short result text such as `"added 2 column(s)"` or `"already up to date"`.
@@ -61,8 +61,11 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
 
 ## Releases
 
-- Bump `__version__` in `app/__init__.py` with every user-visible change (semver; breaking changes to
-  configuration or behaviour need a new major version).
+- The version comes from the release tag only; there is no version number to maintain in the code. CI
+  passes the tag (`v1.2.3` -> `1.2.3`) as the `APP_VERSION` build arg into the image, where
+  `app/__init__.py` reads it from `SMTP_RELAY_VERSION`; images from `main` show `main-<commit>`, local runs
+  `dev`. Versions follow semver; breaking changes to configuration or behaviour need a new major version.
+  Name the tag to set in the pull request's "After merging" section.
 - Release images are built by tagging the merge commit on `main` with `v<version>`; tags cannot be pushed
   from Claude Code sessions, the maintainer sets them.
 - `docker-compose.yml` pins the major version tag (`:1`), so existing deployments never jump to a new major
@@ -101,8 +104,7 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
 
 ## Open items (as of 2026-12-30)
 
-- `main` has dependency updates since `v1.6.0` while `__version__` is still `1.6.0`: bump it (e.g. to
-  `1.6.1`) before the next release tag.
+- `main` has dependency updates since `v1.6.0`; they ship with the next release tag (e.g. `v1.6.1`).
 - Starlette deprecates `httpx` in its test client in favour of `httpx2`; switch the dev dependency when needed.
 - Offered, not decided: `pip-audit` and an image vulnerability scan in CI.
 - Maintainer settings: private vulnerability reporting is off although `SECURITY.md` refers to it;
