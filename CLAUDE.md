@@ -103,7 +103,6 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
 
 - `main` has dependency updates since `v1.6.0` while `__version__` is still `1.6.0`: bump it (e.g. to
   `1.6.1`) before the next release tag.
-- Starlette deprecates `httpx` in its test client in favour of `httpx2`; switch the dev dependency when needed.
 - Offered, not decided: `pip-audit` and an image vulnerability scan in CI.
 - Maintainer settings: private vulnerability reporting is off although `SECURITY.md` refers to it;
   “Automatically delete head branches” is off and about 20 merged branches remain.
