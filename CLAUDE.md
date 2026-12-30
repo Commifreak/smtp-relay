@@ -35,6 +35,10 @@ Ask before changing any of these:
   No `sha-…` tags and no `edge` tag.
 - CI builds the Docker image and runs the tests inside it, so the Dockerfile is the single source of the
   Python version.
+- Security scans in CI (test job, also weekly on Monday): `pip-audit` (version in `requirements-audit.txt`,
+  own venv inside the image) fails on any finding; Trivy (official image pinned by tag and digest, not
+  `trivy-action`) lists everything and fails only on HIGH/CRITICAL with a fix. Accept a finding only in
+  `.trivyignore.yaml`, as narrow as possible (purls) and with a reason.
 - License MIT, copyright “Commifreak”.
 
 ## Language
@@ -107,6 +111,6 @@ indexes, moved or converted data, renamed settings) is a **numbered migration** 
 ## Open items (as of 2026-12-30)
 
 - `main` has dependency updates since `v1.6.0`; they ship with the next release tag (e.g. `v1.6.1`).
-- Offered, not decided: `pip-audit` and an image vulnerability scan in CI.
+- The Trivy image in `.github/workflows/ci.yml` is not updated by Dependabot: bump tag and digest by hand.
 - Maintainer settings: private vulnerability reporting is off although `SECURITY.md` refers to it;
   “Automatically delete head branches” is off and about 20 merged branches remain.

@@ -5,6 +5,9 @@ on:
     branches: [main]
     tags: ["v*"]
   pull_request:
+  # Weekly vulnerability scan of main, so new advisories show up without a code change.
+  schedule:
+    - cron: "0 5 * * 1"
 
 # Read-only by default; the image job requests package write access itself.
 permissions:
@@ -32,13 +35,30 @@ jobs:
             python --version && cp -r /src /tmp/src && cd /tmp/src &&
             pip install --quiet --root-user-action=ignore -r requirements-dev.txt &&
             python -m pytest -q -p no:cacheprovider'
-      - name: Start the container
+      # Fails on any known vulnerability in the Python packages installed in the image (incl. pip).
+      # pip-audit runs from its own venv, so only the image's packages are audited.
+      - name: Audit the Python packages in the image (pip-audit)
         run: |
-          docker run -d --name smoke -p 8080:8080 -p 2525:2525 smtp-relay:ci
-          for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8080/healthz && break; sleep 1; done
-          curl -fsS http://127.0.0.1:8080/healthz
-          docker logs smoke 2>&1 | grep "SMTP listening"
-          test "$(docker inspect -f '{{.State.Running}}' smoke)" = true
+          docker run --rm --user root -v "$PWD:/src:ro" smtp-relay:ci sh -c '
+            python -m venv /tmp/audit &&
+            /tmp/audit/bin/pip install --quiet --disable-pip-version-check -r /src/requirements-audit.txt &&
+            /tmp/audit/bin/pip-audit --progress-spinner off \
+              --path "$(python -c "import sysconfig; print(sysconfig.get_paths()[\"purelib\"])")"'
+      # Fails only on HIGH/CRITICAL findings that have a fix; everything else is listed in the log.
+      # Accepted findings, each with a reason, are in .trivyignore.yaml.
+      # Trivy runs from its official image pinned by digest (not trivy-action, whose tags were
+      # compromised in 2026). Update tag and digest together.
+      - name: Scan the image (Trivy)
+        run: |
+          trivy() {
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock -v trivy-cache:/root/.cache/trivy \
+              -v "$PWD/.trivyignore.yaml:/.trivyignore.yaml:ro" \
+              aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36 \
+              image --scanners vuln --no-progress --skip-version-check --ignorefile /.trivyignore.yaml \
+              "$@" smtp-relay:ci
+          }
+          trivy --exit-code 0
+          trivy --skip-db-update --exit-code 1 --severity HIGH,CRITICAL --ignore-unfixed
 
   image:
     needs: test

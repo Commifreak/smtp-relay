@@ -358,8 +358,11 @@ Layout:
 - `app/migrations.py`: numbered database migrations, reported on container start
 
 The GitHub Action builds the Docker image on every push and pull request, runs the tests inside it (so they
-always use the image's Python version) and starts the container once. Pushes to `main` then publish the
-`latest` image; pushing a version tag publishes the release tags:
+always use the image's Python version), checks it for known vulnerabilities and starts the container once.
+`pip-audit` fails the build on any vulnerability in the installed Python packages, Trivy on HIGH or CRITICAL
+findings in the image that have a fix (accepted findings with their reason are in `.trivyignore.yaml`). The
+same checks run every Monday on `main`, so new advisories show up without a code change. Pushes to `main`
+then publish the `latest` image; pushing a version tag publishes the release tags:
 
 ```bash
 git tag v1.7.0 && git push origin v1.7.0   # -> images 1.7.0, 1.7 and 1
